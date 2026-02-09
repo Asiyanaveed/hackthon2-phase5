@@ -1,0 +1,23 @@
+[project]
+name = "hackathon-todo"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlmodel",
+    "psycopg[binary]",
+    "python-jose[cryptography]",
+    "passlib[bcrypt]",
+    "email-validator",
+    "openai>=1.0.0",
+    "mcp>=1.0.0",
+    "dapr>=1.13.0",
+    "dapr-ext-fastapi>=1.13.0",
+    "kafka-python>=2.0.2",
+    "aiokafka>=0.10.0",
+    "croniter>=2.0.0",
+    "redis>=5.0.0",
+]

@@ -1,0 +1,139 @@
+# Phase V: Cloud deployment configuration for AKS/GKE/OKE
+
+global:
+  imageRegistry: "youracr.azurecr.io/"  # Replace with your container registry
+  imagePullSecrets:
+    - name: acr-secret
+
+# Dapr configuration for cloud
+dapr:
+  enabled: true
+  appId: todo-backend
+  appPort: 8000
+  logLevel: info
+  enableMetrics: true
+
+# Backend configuration
+backend:
+  enabled: true
+  replicaCount: 3
+  image:
+    repository: todo-backend
+    tag: latest
+    pullPolicy: Always
+
+  service:
+    type: ClusterIP
+    port: 8000
+
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "500m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8000
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: 8000
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# Frontend configuration
+frontend:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: todo-frontend
+    tag: latest
+    pullPolicy: Always
+
+  service:
+    type: ClusterIP
+    port: 3000
+
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "250m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 70
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+  hosts:
+    - host: todo-app.yourdomain.com  # Replace with your domain
+      paths:
+        - path: /
+          pathType: Prefix
+          backend:
+            service:
+              name: todo-chatbot-frontend
+              port: 3000
+        - path: /api
+          pathType: Prefix
+          backend:
+            service:
+              name: todo-chatbot-backend
+              port: 8000
+  tls:
+    - secretName: todo-tls
+      hosts:
+        - todo-app.yourdomain.com
+
+# Use managed cloud services instead of in-cluster
+kafka:
+  enabled: false
+  # Use managed Kafka service (e.g., Azure Event Hubs, Confluent Cloud)
+  externalBrokers: "pkc-xxxxx.us-east-1.aws.confluent.cloud:9092"
+  externalAuth:
+    enabled: true
+    mechanism: SASL_SSL
+    secretName: kafka-credentials
+
+redis:
+  enabled: false
+  # Use managed Redis service (e.g., Azure Cache for Redis, AWS ElastiCache)
+  externalEndpoint: "your-redis.redis.cache.windows.net:6380"
+  externalAuth:
+    enabled: true
+    secretName: redis-credentials
+
+# PostgreSQL configuration
+postgresql:
+  enabled: false
+  # Using managed database (Neon, Azure Database for PostgreSQL, etc.)
+  # Connection configured via DATABASE_URL secret

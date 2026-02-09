@@ -1,0 +1,26 @@
+# .gitignore
+# Python-generated files
+.env
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Phase-2 Data (removed - now using PostgreSQL)
+# data/
+
+# Frontend
+/frontend/node_modules
+/frontend/.next
+/frontend/out
+/frontend/build
+
+# Database (PostgreSQL, no local .db files)
+# *.db
+# *.db-j.env 
+minikube-windows-amd64.exe

@@ -1,0 +1,309 @@
+# Todo Application
+
+A full-stack todo application with Neon PostgreSQL database, multi-user support, and Next.js frontend.
+
+## Project Structure
+
+```
+hackathon-todo/
+├── src/                      # Backend source code
+│   ├── database/             # Database layer
+│   │   └── models.py      # SQLModel database models
+│   ├── db.py               # Database connection and session management
+│   ├── api.py              # FastAPI REST endpoints
+│   ├── services.py          # Business logic with database operations
+│   ├── auth.py             # Authentication utilities
+│   ├── models.py           # Legacy compatibility (redirects to database.models)
+│   └── cli.py              # Command-line interface
+├── frontend/                # Next.js frontend
+│   ├── pages/              # Next.js pages
+│   ├── components/          # React components
+│   ├── lib/                # API client
+│   └── styles/             # CSS styles
+├── init_db.py              # Database initialization script
+├── api_server.py           # Backend API server
+├── main.py                # CLI entry point
+└── pyproject.toml          # Python dependencies
+```
+
+## Prerequisites
+
+- Python 3.13+
+- Node.js 18+
+- uv (Python package manager)
+- Neon PostgreSQL account
+
+## Environment Variables
+
+### Required: DATABASE_URL and BETTER_AUTH_SECRET
+
+The application requires two environment variables:
+
+**DATABASE_URL - Neon PostgreSQL connection:**
+```
+postgresql://username:password@ep-hostname.region.aws.neon.tech/database_name?sslmode=require
+```
+
+**BETTER_AUTH_SECRET - JWT signing secret:**
+```
+your-secret-key-here
+```
+
+**Important:**
+- **DO NOT create a `.env` file.** Set environment variables directly in your deployment platform (Railway, Vercel, etc.)
+- **SQLite is NOT supported.** Only Neon PostgreSQL is allowed.
+- **BETTER_AUTH_SECRET must match** the secret used by Better Auth to sign tokens.
+
+## Backend Setup
+
+### Install Dependencies
+```bash
+uv sync
+```
+
+### Initialize Database (Optional)
+```bash
+uv run init_db.py
+```
+
+Note: Database tables are automatically created on API startup via `@app.on_event("startup")` in `src/api.py`.
+
+### Run CLI Application
+```bash
+uv run main.py
+```
+
+The CLI will prompt for a user ID and operate in the context of that user.
+
+### Run API Server
+```bash
+# Set DATABASE_URL environment variable
+export DATABASE_URL="postgresql://user:pass@host/db?sslmode=require"
+
+uv run api_server.py
+```
+
+The API will be available at `http://localhost:8000`
+
+### Access API Documentation
+- Swagger UI: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
+
+## Frontend Setup
+
+**Note:** Frontend is not yet configured for multi-user authentication. API endpoints currently expect an `X-User-ID` header.
+
+1. Navigate to frontend directory:
+   ```bash
+   cd frontend
+   ```
+
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+
+3. Start development server:
+   ```bash
+   npm run dev
+   ```
+
+The frontend will be available at `http://localhost:3000`
+
+## API Endpoints
+
+**All endpoints require authentication via `X-User-ID` header.**
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/` | API status |
+| GET | `/tasks` | Get all tasks for authenticated user |
+| GET | `/tasks/{id}` | Get specific task (user's task only) |
+| POST | `/tasks` | Create new task for authenticated user |
+| PUT | `/tasks/{id}` | Update task (user's task only) |
+| DELETE | `/tasks/{id}` | Delete task (user's task only) |
+| PATCH | `/tasks/{id}/toggle` | Toggle task completion (user's task only) |
+
+### Authentication
+
+**Current Implementation (Phase II):**
+- API validates JWT tokens from `Authorization: Bearer <token>` header
+- Verifies signature using `BETTER_AUTH_SECRET` environment variable
+- Extracts `user_id` from JWT `sub` (subject) claim
+- Returns 401 Unauthorized if token is missing, invalid, or expired
+- Compatible with Better Auth JWT tokens
+
+**CLI Authentication:**
+- Prompts for user ID on startup
+- Uses user ID for all operations
+- Default user: `demo-user` if no ID provided
+
+**JWT Token Format:**
+```
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3VyLTEyMjMiLCJleHAiOjE5...
+```
+
+**Token Payload:**
+```json
+{
+  "sub": "user-123",  // user_id extracted from here
+  "exp": 1234567890,  // expiration time
+  "iat": 1234567890   // issued at
+}
+```
+
+## Database Schema
+
+The application uses SQLModel with the following Task model:
+
+```python
+class Task(SQLModel, table=True):
+    id: int (primary key, auto-increment)
+    user_id: str (foreign key, indexed) - Owner's user identifier
+    title: str (max 200 chars, indexed)
+    description: str (optional, max 1000 chars)
+    completed: bool (default False)
+    created_at: datetime (auto-generated)
+    updated_at: datetime (auto-generated)
+```
+
+**Multi-User Isolation:**
+- All queries include `WHERE user_id = ?` condition
+- Users can only access their own tasks
+- Cross-user task access returns 404
+
+## Deployment
+
+### Railway Deployment
+
+**Backend:**
+1. Set `DATABASE_URL` environment variable in Railway settings
+2. Set `BETTER_AUTH_SECRET` environment variable in Railway settings
+3. Railway automatically runs `api_server.py`
+4. API will be available at your Railway domain
+
+**Frontend:**
+1. Deploy to Vercel
+2. Set API base URL in `frontend/lib/api.ts` if needed
+
+**Authentication Setup:**
+- Frontend must send JWT token in `Authorization: Bearer <token>` header
+- Obtain JWT token from Better Auth service
+- Example: `headers: { "Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5..." }`
+
+## Development
+
+### Running Both Frontend and Backend
+
+**Terminal 1 (Backend):**
+```bash
+export DATABASE_URL="postgresql://..."
+export BETTER_AUTH_SECRET="your-secret-key"
+uv run api_server.py
+```
+
+**Terminal 2 (Frontend):**
+```bash
+cd frontend
+npm run dev
+```
+
+### Testing with curl (API)
+
+**Get all tasks:**
+```bash
+curl -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3VyLTEyMjMiLCJleHAiOjE5..." http://localhost:8000/tasks
+```
+
+**Create task:**
+```bash
+curl -X POST \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -d '{"title":"Test Task","description":"Test description"}' \
+  http://localhost:8000/tasks
+```
+
+**Note:** Replace the JWT token with a valid token from Better Auth service.
+
+## Architecture
+
+### Data Flow
+```
+Frontend (Next.js) → API (FastAPI) → Auth Check → Services → SQLModel → Neon PostgreSQL
+CLI → User ID Prompt → Services → SQLModel → Neon PostgreSQL
+```
+
+### Technology Stack
+
+**Backend:**
+- Python 3.13+
+- FastAPI (REST API)
+- SQLModel (ORM)
+- Neon PostgreSQL (database)
+- Uvicorn (ASGI server)
+- Pydantic (data validation)
+
+**Frontend:**
+- Next.js 15
+- React 18
+- TypeScript
+- CSS-in-JS (inline styles)
+
+**Database:**
+- Neon Serverless PostgreSQL
+
+**Authentication:**
+- Current: JWT token verification (Authorization: Bearer)
+- Compatible with Better Auth issued tokens
+- Extracts user_id from JWT 'sub' claim
+
+## Multi-User Support
+
+### Task Ownership
+- Every task is owned by a `user_id`
+- All CRUD operations scoped to authenticated user
+- Users cannot access other users' tasks
+
+### CLI User Context
+- CLI prompts for user ID at startup
+- All operations use that user ID
+- Default: `demo-user` if no ID provided
+
+### API Authentication
+- All `/tasks/*` endpoints require `X-User-ID` header
+- Missing header returns 401 Unauthorized
+- Cross-user requests return 404 Not Found
+
+## Troubleshooting
+
+**Backend won't start:**
+- Ensure port 8000 is not in use
+- Check `uv sync` completed successfully
+- **Verify `DATABASE_URL` is set** (required, no SQLite fallback)
+- Check PostgreSQL connection string format
+
+**Authentication errors (401):**
+- Ensure `Authorization: Bearer <token>` header is sent with API requests
+- Check header name (case-sensitive: `Authorization`)
+- Verify JWT token is valid and not expired
+- Confirm `BETTER_AUTH_SECRET` matches Better Auth signing secret
+
+**Frontend won't load tasks:**
+- Ensure backend is running on http://localhost:8000
+- Check browser console for CORS errors
+- Verify API authentication headers are being sent
+- Ensure `Authorization: Bearer <token>` header is present in requests
+- Confirm JWT token is obtained from Better Auth and is valid
+
+**Database connection errors:**
+- Verify `DATABASE_URL` environment variable is set
+- Check PostgreSQL connection string format
+- Ensure database exists and is accessible
+- Confirm `sslmode=require` is in connection string
+
+**User isolation issues:**
+- Check that queries include `WHERE user_id = ?` condition
+- Verify `Authorization: Bearer` header contains valid JWT
+- Confirm user_id is passed to all service functions from JWT 'sub' claim
+- Check JWT token's `sub` claim matches database `user_id` values

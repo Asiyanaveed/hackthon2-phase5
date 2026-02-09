@@ -1,0 +1,33 @@
+# Backend Dockerfile - FastAPI Application
+FROM python:3.13-slim
+
+# Set working directory
+WORKDIR /app
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# Install uv (fast Python package manager)
+RUN pip install uv
+
+# Copy only requirements first for better layer caching
+COPY pyproject.toml uv.lock* ./
+
+# Install dependencies system-wide (not in venv)
+RUN uv pip install --system -r pyproject.toml
+
+# Copy application code
+COPY src/ ./src/
+COPY api_server.py init_db.py ./
+
+# Expose port
+EXPOSE 8000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')" || exit 1
+
+# Run the application
+CMD ["python", "api_server.py"]
+
